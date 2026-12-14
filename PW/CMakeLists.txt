@@ -255,6 +255,7 @@ set(src_pw
    src/wannier_clean.f90 
    src/wannier_occ.f90
    src/d3hess_mod.f90
+   src/aim_wfx_export.f90
    # CUDA Fortran
    src/utils_gpu.f90)
 # OSCDFT

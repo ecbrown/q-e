@@ -47,7 +47,8 @@ set(src_pp
     src/write_hamiltonians.f90
     src/hubbard_projectors.f90
     src/xc_vdW_scale_mod.f90
-    src/fft_interpolation_mod.f90)
+    src/fft_interpolation_mod.f90
+    src/aim_pp_export.f90)
 # OSCDFT
 if (QE_ENABLE_OSCDFT)
     list(APPEND src_pp

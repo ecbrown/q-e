@@ -43,6 +43,9 @@ SUBROUTINE punch( what )
   USE xdm_module,           ONLY : write_xdmdat
   USE rism3d_facade,        ONLY : lrism3d, rism3d_write_to_restart
   USE solvmol,              ONLY : nsolV
+#if defined(__AIM_WFX)
+  USE aim_wfx_export,       ONLY : aim_export_pw_wfx
+#endif
   !
   IMPLICIT NONE
   !
@@ -92,6 +95,9 @@ SUBROUTINE punch( what )
         WRITE( stdout, '(", charge density")', ADVANCE ='NO' )
         IF ( xclib_dft_is('meta') ) &
            WRITE( stdout, '(" with meta-GGA kinetic term")', ADVANCE ='NO' )
+#if defined(__AIM_WFX)
+        CALL aim_export_pw_wfx( rho%of_r(:,1) )
+#endif
      END IF 
      !
      ! ... correlation functions of 3D-RISM.

@@ -151,6 +151,9 @@ set(QE_ENABLE_ENVIRON "${ENVIRON_DEFAULT}" CACHE
 # OSCDFT
 option(QE_ENABLE_OSCDFT "enable OS-CDFT 10.1021/acs.jctc.9b00281" OFF)
 
+# AIM WFX exporter
+option(QE_ENABLE_AIM_WFX "enable AIM-WFX-3.0 plane-wave and PAW exporter" ON)
+
 # Expose Fortran module install directory
 # https://gitlab.kitware.com/cmake/cmake/-/issues/19608
 set(QE_INSTALL_Fortran_MODULES ${CMAKE_INSTALL_INCLUDEDIR} CACHE PATH
@@ -205,6 +208,11 @@ endif()
 # OSCDFT
 if(QE_ENABLE_OSCDFT)
     qe_add_global_compile_definitions(__OSCDFT)
+endif()
+
+# AIM WFX exporter
+if(QE_ENABLE_AIM_WFX)
+    qe_add_global_compile_definitions(__AIM_WFX)
 endif()
 
 # Check options consistency

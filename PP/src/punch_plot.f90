@@ -39,6 +39,9 @@ SUBROUTINE punch_plot (filplot, plot_num, sample_bias, z, dz, &
   USE noncollin_module, ONLY : noncolin
   USE adduscore,        ONLY : US_make_ae_charge
   USE paw_postproc,     ONLY : PAW_make_ae_charge
+#if defined(__AIM_WFX)
+  USE aim_pp_export,    ONLY : aim_pp_dispatch_export
+#endif
 
   IMPLICIT NONE
   CHARACTER(len=*), INTENT(IN) :: filplot
@@ -311,15 +314,25 @@ SUBROUTINE punch_plot (filplot, plot_num, sample_bias, z, dz, &
 #if defined(__MPI)
   ALLOCATE (raux1(  dfftp%nr1x *  dfftp%nr2x *  dfftp%nr3x))
   CALL gather_grid (dfftp, raux, raux1)
-  IF ( ionode ) &
+  IF ( ionode ) THEN
      CALL plot_io (filplot, title,  dfftp%nr1x,  dfftp%nr2x,  dfftp%nr3x, &
          dfftp%nr1,  dfftp%nr2,  dfftp%nr3, nat, ntyp, ibrav, celldm, at, &
          gcutm, dual, ecutwfc, plot_num, atm, ityp, zv, tau, raux1, + 1)
+#if defined(__AIM_WFX)
+     CALL aim_pp_dispatch_export( plot_num, raux1, dfftp%nr1x, dfftp%nr2x, &
+         dfftp%nr3x, dfftp%nr1, dfftp%nr2, dfftp%nr3 )
+#endif
+  ENDIF
   DEALLOCATE (raux1)
 #else
   CALL plot_io (filplot, title,  dfftp%nr1x,  dfftp%nr2x,  dfftp%nr3x,  &
         dfftp%nr1,  dfftp%nr2,  dfftp%nr3, nat, ntyp, ibrav, celldm, at,&
         gcutm, dual, ecutwfc, plot_num, atm, ityp, zv, tau, raux, + 1)
+#if defined(__AIM_WFX)
+  IF ( ionode ) &
+     CALL aim_pp_dispatch_export( plot_num, raux, dfftp%nr1x, dfftp%nr2x, &
+         dfftp%nr3x, dfftp%nr1, dfftp%nr2, dfftp%nr3 )
+#endif
 
 #endif
 
