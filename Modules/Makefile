@@ -114,7 +114,8 @@ xsf.o \
 wyckoff.o \
 wypos.o \
 zvscal.o \
-wave_gauge.o
+wave_gauge.o \
+aim_qe_h5_mod.o
 
 # list of RISM's modules
 
@@ -221,7 +222,8 @@ w1gauss.o \
 deviatoric.o \
 customize_signals.o \
 qmmm_aux.o \
-sockets.o
+sockets.o \
+aim_qe_h5.o
 
 # GPU versions of modules
 MODULES += \

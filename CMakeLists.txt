@@ -154,6 +154,9 @@ option(QE_ENABLE_OSCDFT "enable OS-CDFT 10.1021/acs.jctc.9b00281" OFF)
 # AIM WFX exporter
 option(QE_ENABLE_AIM_WFX "enable AIM-WFX-3.0 plane-wave and PAW exporter" ON)
 
+# AIM HDF5 exporter (canonical 14-group aimh5 1.0.0, libver V110)
+option(QE_ENABLE_AIM_H5 "enable canonical 14-group AIM HDF5 exporter" ON)
+
 # Expose Fortran module install directory
 # https://gitlab.kitware.com/cmake/cmake/-/issues/19608
 set(QE_INSTALL_Fortran_MODULES ${CMAKE_INSTALL_INCLUDEDIR} CACHE PATH
@@ -667,6 +670,35 @@ if(QE_ENABLE_HDF5)
         INTERFACE
             ${HDF5_C_DEFINITIONS})
 endif(QE_ENABLE_HDF5)
+
+###########################################################
+# AIM HDF5 exporter C dependencies
+###########################################################
+add_library(qe_aim_h5_deps INTERFACE)
+qe_install_targets(qe_aim_h5_deps)
+if(QE_ENABLE_AIM_H5)
+    find_package(Threads QUIET)
+    if(TARGET Threads::Threads)
+        target_link_libraries(qe_aim_h5_deps INTERFACE Threads::Threads)
+    endif()
+    if(QE_ENABLE_HDF5)
+        target_link_libraries(qe_aim_h5_deps INTERFACE qe_hdf5_c)
+        qe_add_global_compile_definitions(__AIM_H5)
+    else()
+        if(QE_ENABLE_STATIC_BUILD)
+            set(HDF5_USE_STATIC_LIBRARIES TRUE)
+        endif()
+        find_package(HDF5 COMPONENTS C QUIET)
+        if(HDF5_C_FOUND OR HDF5_FOUND)
+            target_link_libraries(qe_aim_h5_deps INTERFACE ${HDF5_C_LIBRARIES})
+            target_include_directories(qe_aim_h5_deps INTERFACE ${HDF5_C_INCLUDE_DIRS})
+            target_compile_definitions(qe_aim_h5_deps INTERFACE ${HDF5_C_DEFINITIONS})
+            qe_add_global_compile_definitions(__AIM_H5)
+        else()
+            message(STATUS "QE_ENABLE_AIM_H5=ON requested, but HDF5 C library was not found; building stub")
+        endif()
+    endif()
+endif(QE_ENABLE_AIM_H5)
 
 ###########################################################
 # Tests

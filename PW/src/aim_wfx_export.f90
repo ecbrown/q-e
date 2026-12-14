@@ -124,6 +124,10 @@ CONTAINS
     USE io_files,         ONLY : prefix, pseudo_dir, psfile, create_directory
     USE io_global,        ONLY : ionode
     USE run_info,         ONLY : title
+#if defined(__AIM_H5)
+    USE ISO_C_BINDING,    ONLY : C_CHAR, C_INT32_T, C_DOUBLE, C_NULL_CHAR
+    USE aim_qe_h5_mod,    ONLY : aim_qe_h5_export_c
+#endif
     IMPLICIT NONE
     INTEGER, INTENT(IN) :: plot_num, nr1x, nr2x, nr3x, nr1, nr2, nr3
     REAL(DP), INTENT(IN) :: field_full( nr1x, nr2x, nr3x )
@@ -138,6 +142,16 @@ CONTAINS
     REAL(DP) :: lat_bohr(3,3), rec_bohr(3,3)
     INTEGER, ALLOCATABLE :: atom_z(:)
     REAL(DP), ALLOCATABLE :: atom_xyz(:,:), q_nuc(:)
+#if defined(__AIM_H5)
+    CHARACTER(LEN=512) :: out_h5, out_aimh5, sp_path
+    CHARACTER(LEN=64)  :: kw_str
+    CHARACTER(KIND=C_CHAR), ALLOCATABLE :: sp_syms(:), sp_paths(:), sp_names(:)
+    REAL(C_DOUBLE), ALLOCATABLE :: xk_cart(:,:), et_ha(:,:), sp_zv(:), sp_qcore(:)
+    INTEGER(C_INT32_T), ALLOCATABLE :: sp_ipaw(:)
+    REAL(C_DOUBLE) :: nelec_h5
+    INTEGER(C_INT32_T) :: h5_rc, is_spinor_i, is_paw_i
+    INTEGER :: s_idx
+#endif
 
     IF ( .NOT. ionode ) RETURN
     export_dir = ' '
@@ -376,6 +390,89 @@ CONTAINS
     WRITE( ounit, '(A)' ) '<End of WFX File>'
 
     CLOSE( ounit )
+#if defined(__AIM_H5)
+    IF ( export_dir(LEN_TRIM(export_dir):LEN_TRIM(export_dir)) == '/' ) THEN
+      WRITE( out_h5, '(A,A,"_",A,".h5")' ) TRIM( export_dir ), TRIM( prefix ), TRIM( tag_str )
+      WRITE( out_aimh5, '(A,A,".aimh5")' ) TRIM( export_dir ), TRIM( prefix )
+    ELSE
+      WRITE( out_h5, '(A,"/",A,"_",A,".h5")' ) TRIM( export_dir ), TRIM( prefix ), TRIM( tag_str )
+      WRITE( out_aimh5, '(A,"/",A,".aimh5")' ) TRIM( export_dir ), TRIM( prefix )
+    END IF
+    kw_str = MERGE( 'PLANE_WAVE PAW PERIODIC', 'PLANE_WAVE PERIODIC    ', okpaw )
+    is_spinor_i = MERGE( 1_C_INT32_T, 0_C_INT32_T, noncolin )
+    is_paw_i = MERGE( 1_C_INT32_T, 0_C_INT32_T, okpaw )
+    nelec_h5 = MERGE( nelec + (z_atom_tot - z_val_tot), nelec, plot_num == 21 )
+
+    ALLOCATE( xk_cart(3, MAX(1, nkstot)), et_ha(MAX(1, nbnd), MAX(1, nkstot)) )
+    DO ik = 1, nkstot
+      xk_cart(:, ik) = xk(:, ik) * tpiba
+      et_ha(:, ik) = et(:, ik) * 0.5_DP
+    END DO
+
+    ALLOCATE( sp_syms(16*MAX(1,nsp)), sp_paths(512*MAX(1,nsp)), sp_names(256*MAX(1,nsp)) )
+    ALLOCATE( sp_zv(MAX(1,nsp)), sp_qcore(MAX(1,nsp)), sp_ipaw(MAX(1,nsp)) )
+    sp_syms = ' '
+    sp_paths = ' '
+    sp_names = ' '
+    DO nt = 1, nsp
+      z_at = aim_element_z( atm(nt) )
+      IF ( z_at <= 0 ) z_at = NINT( upf(nt)%zmesh )
+      sp_zv(nt) = zv(nt)
+      sp_qcore(nt) = MAX( 0.0_DP, DBLE( z_at ) - zv(nt) )
+      sp_ipaw(nt) = MERGE( 1_C_INT32_T, 0_C_INT32_T, upf(nt)%tpawp )
+      DO s_idx = 1, MIN( 16, LEN_TRIM( atm(nt) ) )
+        sp_syms((nt-1)*16 + s_idx) = atm(nt)(s_idx:s_idx)
+      END DO
+      DO s_idx = 1, MIN( 256, LEN_TRIM( psfile(nt) ) )
+        sp_names((nt-1)*256 + s_idx) = psfile(nt)(s_idx:s_idx)
+      END DO
+      IF ( LEN_TRIM( pseudo_dir ) > 0 .AND. &
+           pseudo_dir(LEN_TRIM(pseudo_dir):LEN_TRIM(pseudo_dir)) /= '/' ) THEN
+        sp_path = TRIM( pseudo_dir ) // '/' // TRIM( psfile(nt) )
+      ELSE
+        sp_path = TRIM( pseudo_dir ) // TRIM( psfile(nt) )
+      END IF
+      DO s_idx = 1, MIN( 512, LEN_TRIM( sp_path ) )
+        sp_paths((nt-1)*512 + s_idx) = sp_path(s_idx:s_idx)
+      END DO
+    END DO
+
+    h5_rc = aim_qe_h5_export_c( &
+      TRIM( out_h5 ) // C_NULL_CHAR, TRIM( out_wfx ) // C_NULL_CHAR, &
+      TRIM( clean_title ) // C_NULL_CHAR, TRIM( kw_str ) // C_NULL_CHAR, &
+      TRIM( model_str ) // C_NULL_CHAR, TRIM( field_kind ) // C_NULL_CHAR, &
+      INT( plot_num, C_INT32_T ), INT( nat, C_INT32_T ), &
+      REAL( atom_z, C_DOUBLE ), q_nuc, atom_xyz, lat_bohr, rec_bohr, omega, &
+      tot_charge, nelec_h5, etot * 0.5_DP, ef * 0.5_DP, &
+      ecutwfc * 0.5_DP, ecutwfc * dual * 0.5_DP, &
+      INT( nspin, C_INT32_T ), is_spinor_i, is_paw_i, &
+      INT( nkstot, C_INT32_T ), INT( nbnd, C_INT32_T ), &
+      xk_cart, wk, wg, et_ha, &
+      INT( nsp, C_INT32_T ), sp_syms, 16_C_INT32_T, sp_paths, 512_C_INT32_T, &
+      sp_names, 256_C_INT32_T, sp_zv, sp_qcore, sp_ipaw, &
+      INT( nr1, C_INT32_T ), INT( nr2, C_INT32_T ), INT( nr3, C_INT32_T ), &
+      INT( nr1x, C_INT32_T ), INT( nr2x, C_INT32_T ), INT( nr3x, C_INT32_T ), &
+      q_int, field_full )
+
+    h5_rc = aim_qe_h5_export_c( &
+      TRIM( out_aimh5 ) // C_NULL_CHAR, TRIM( out_wfx ) // C_NULL_CHAR, &
+      TRIM( clean_title ) // C_NULL_CHAR, TRIM( kw_str ) // C_NULL_CHAR, &
+      TRIM( model_str ) // C_NULL_CHAR, TRIM( field_kind ) // C_NULL_CHAR, &
+      INT( plot_num, C_INT32_T ), INT( nat, C_INT32_T ), &
+      REAL( atom_z, C_DOUBLE ), q_nuc, atom_xyz, lat_bohr, rec_bohr, omega, &
+      tot_charge, nelec_h5, etot * 0.5_DP, ef * 0.5_DP, &
+      ecutwfc * 0.5_DP, ecutwfc * dual * 0.5_DP, &
+      INT( nspin, C_INT32_T ), is_spinor_i, is_paw_i, &
+      INT( nkstot, C_INT32_T ), INT( nbnd, C_INT32_T ), &
+      xk_cart, wk, wg, et_ha, &
+      INT( nsp, C_INT32_T ), sp_syms, 16_C_INT32_T, sp_paths, 512_C_INT32_T, &
+      sp_names, 256_C_INT32_T, sp_zv, sp_qcore, sp_ipaw, &
+      INT( nr1, C_INT32_T ), INT( nr2, C_INT32_T ), INT( nr3, C_INT32_T ), &
+      INT( nr1x, C_INT32_T ), INT( nr2x, C_INT32_T ), INT( nr3x, C_INT32_T ), &
+      q_int, field_full )
+
+    DEALLOCATE( xk_cart, et_ha, sp_syms, sp_paths, sp_names, sp_zv, sp_qcore, sp_ipaw )
+#endif
     DEALLOCATE( atom_z, atom_xyz, q_nuc )
   END SUBROUTINE aim_export_field_wfx
 

@@ -104,6 +104,7 @@ set(src_modules
     wypos.f90 
     zvscal.f90 
     wave_gauge.f90
+    aim_qe_h5_mod.f90
     # list of RISM's modules
     allocate_fft_3drism.f90
     chempot.f90
@@ -212,8 +213,13 @@ qe_add_library(qe_modules ${src_modules})
 set(src_modules_c
     customize_signals.c
     qmmm_aux.c
-    sockets.c)
+    sockets.c
+    aim_qe_h5.c)
 add_library(qe_modules_c ${src_modules_c})
+target_link_libraries(qe_modules_c PRIVATE qe_aim_h5_deps)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(aim_qe_h5.c PROPERTIES COMPILE_OPTIONS "-std=c17")
+endif()
 
 if(TARGET gitrev)
    add_dependencies(qe_modules gitrev)
