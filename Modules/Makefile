@@ -115,7 +115,8 @@ wyckoff.o \
 wypos.o \
 zvscal.o \
 wave_gauge.o \
-aim_qe_h5_mod.o
+aim_qe_h5_mod.o \
+aim_qe_bridge.o
 
 # list of RISM's modules
 

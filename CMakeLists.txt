@@ -157,6 +157,9 @@ option(QE_ENABLE_AIM_WFX "enable AIM-WFX-3.0 plane-wave and PAW exporter" ON)
 # AIM HDF5 exporter (canonical 14-group aimh5 1.0.0, libver V110)
 option(QE_ENABLE_AIM_H5 "enable canonical 14-group AIM HDF5 exporter" ON)
 
+# Direct libaim 0.0.1 C17 bridge (OFF by default)
+option(QE_ENABLE_AIM_DIRECT "enable direct libaim 0.0.1 C17 bridge" OFF)
+
 # Expose Fortran module install directory
 # https://gitlab.kitware.com/cmake/cmake/-/issues/19608
 set(QE_INSTALL_Fortran_MODULES ${CMAKE_INSTALL_INCLUDEDIR} CACHE PATH
@@ -216,6 +219,11 @@ endif()
 # AIM WFX exporter
 if(QE_ENABLE_AIM_WFX)
     qe_add_global_compile_definitions(__AIM_WFX)
+endif()
+
+# Direct libaim 0.0.1 C17 bridge
+if(QE_ENABLE_AIM_DIRECT)
+    qe_add_global_compile_definitions(__AIM_DIRECT)
 endif()
 
 # Check options consistency

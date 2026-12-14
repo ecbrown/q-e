@@ -105,6 +105,7 @@ set(src_modules
     zvscal.f90 
     wave_gauge.f90
     aim_qe_h5_mod.f90
+    aim_qe_bridge.f90
     # list of RISM's modules
     allocate_fft_3drism.f90
     chempot.f90
@@ -231,6 +232,7 @@ target_link_libraries(qe_modules
     PRIVATE
         qe_device_lapack  
         qe_modules_c
+        qe_aim_direct
         qe_openmp_fortran
         qe_fftx
         qe_lax
