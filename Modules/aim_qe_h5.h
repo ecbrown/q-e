@@ -1,7 +1,7 @@
 /*
- * aim_qe_h5.h — Canonical 14-Group AIM HDF5 (.h5 / .aimh5, libver V110)
- *               Periodic Plane-Wave & PAW Exporter for Quantum ESPRESSO
+ * aim_qe_h5.h — Canonical AIM HDF5 and periodic-grid exporter for Quantum ESPRESSO
  *
+ * Copyright (C) 2026 Eric Brown; AIM periodic-grid interface updated 2026-12-16.
  * SPDX-License-Identifier: MIT
  */
 
@@ -72,7 +72,7 @@ void aim_qe_h5_unlock(void);
 /* Compute lowercase hex SHA-256 of a file (65-byte buffer including NUL). Returns 0 on success. */
 int32_t aim_qe_sha256_file(const char *path, char hex_out[65]);
 
-/* Write or update a canonical 14-group aimh5 1.0.0 (libver V110) periodic plane-wave/PAW file.
+/* Write or update a canonical aimh5 1.0.0 (libver V110) periodic plane-wave/PAW file.
  * Returns 0 on success, negative on error. */
 int32_t aim_qe_h5_write_periodic(const aim_qe_h5_desc *desc);
 

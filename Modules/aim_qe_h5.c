@@ -1,8 +1,8 @@
 /*
- * aim_qe_h5.c — Canonical 14-Group AIM HDF5 (.h5 / .aimh5, libver V110)
- *               Periodic Plane-Wave & PAW Exporter for Quantum ESPRESSO
+ * aim_qe_h5.c — Canonical AIM HDF5 and periodic-grid exporter for Quantum ESPRESSO
  *
  * Pure ISO C17 (zero VLAs) + POSIX recursive pthread_mutex_t.
+ * Copyright (C) 2026 Eric Brown; AIM periodic-grid mapping updated 2026-12-16.
  * SPDX-License-Identifier: MIT
  */
 
@@ -393,6 +393,14 @@ int32_t aim_qe_h5_write_periodic(const aim_qe_h5_desc *desc)
         return -1;
     }
 
+    const size_t nr1x = (size_t)desc->nr1x;
+    const size_t nr2x = (size_t)desc->nr2x;
+    const size_t nr3x = (size_t)desc->nr3x;
+    if (nr1x > SIZE_MAX / nr2x || nr1x * nr2x > SIZE_MAX / nr3x ||
+        nr1x * nr2x * nr3x > SIZE_MAX / sizeof(double)) {
+        return -1;
+    }
+
     aim_qe_h5_lock();
     H5E_auto2_t old_func = NULL;
     void *old_client = NULL;
@@ -445,9 +453,10 @@ int32_t aim_qe_h5_write_periodic(const aim_qe_h5_desc *desc)
     hid_t g_traj   = ok ? ensure_group(fid, "trajectory") : -1;
     hid_t g_resp   = ok ? ensure_group(fid, "response") : -1;
     hid_t g_pass   = ok ? ensure_group(fid, "wfx_passthrough") : -1;
+    hid_t g_per    = ok ? ensure_group(fid, "periodic") : -1;
     if (g_geom < 0 || g_sys < 0 || g_bas < 0 || g_orb < 0 || g_rdm < 0 || g_fld < 0 ||
         g_mc < 0 || g_int < 0 || g_approx < 0 || g_aim < 0 || g_meta < 0 ||
-        g_traj < 0 || g_resp < 0 || g_pass < 0) {
+        g_traj < 0 || g_resp < 0 || g_pass < 0 || g_per < 0) {
         ok = 0;
     }
 
@@ -589,6 +598,46 @@ int32_t aim_qe_h5_write_periodic(const aim_qe_h5_desc *desc)
         }
     }
 
+    /* Canonical periodic-grid interface. The native QE allocation is
+     * Fortran field(nr1x,nr2x,nr3x), whose contiguous order is z,y,x. AIM
+     * stores its periodic grid as C [nx][ny][nz], so transpose explicitly;
+     * keep the native /fields dataset and its order above as source evidence. */
+    if (ok) {
+        const size_t nx = (size_t)desc->nr1;
+        const size_t ny = (size_t)desc->nr2;
+        const size_t nz = (size_t)desc->nr3;
+        const size_t n_grid = nx * ny * nz;
+        double *rho_periodic = (double *)malloc(n_grid * sizeof(double));
+        if (!rho_periodic) {
+            ok = 0;
+        } else {
+            const size_t native_y = nr1x;
+            const size_t native_z = native_y * nr2x;
+            for (size_t i = 0u; i < nx; ++i) {
+                for (size_t j = 0u; j < ny; ++j) {
+                    for (size_t k = 0u; k < nz; ++k) {
+                        const size_t src = k * native_z + j * native_y + i;
+                        const size_t dst = (i * ny + j) * nz + k;
+                        rho_periodic[dst] = desc->density_grid[src];
+                    }
+                }
+            }
+            const int32_t mesh[3] = {desc->nr1, desc->nr2, desc->nr3};
+            const hsize_t d3[1] = {3u};
+            const hsize_t d33_periodic[2] = {3u, 3u};
+            const hsize_t d_rho[3] = {(hsize_t)desc->nr1,
+                                       (hsize_t)desc->nr2,
+                                       (hsize_t)desc->nr3};
+            ok = put_str_scalar(g_per, "source_schema", "qe_pw_native_fft_grid") &&
+                 put_f64_arr(g_per, "lattice_vectors_bohr", 2, d33_periodic, desc->lattice_bohr) &&
+                 put_i32_arr(g_per, "mesh", 1, d3, mesh) &&
+                 put_f64_scalar(g_per, "nelec", desc->n_electrons) &&
+                 put_i32_scalar(g_per, "nelec_source_reported", 1) &&
+                 put_f64_arr(g_per, "rho_grid", 3, d_rho, rho_periodic);
+            free(rho_periodic);
+        }
+    }
+
     if (ok) {
         ok = put_i32_scalar(g_int, "has_integrals", 0) &&
              put_i32_attr(g_approx, "present", 0) &&
@@ -599,6 +648,10 @@ int32_t aim_qe_h5_write_periodic(const aim_qe_h5_desc *desc)
              put_str_scalar(g_meta, "producer", "quantum-espresso") &&
              put_str_scalar(g_meta, "format_version", "1.0.0") &&
              put_str_scalar(g_meta, "molecule_title", desc->title ? desc->title : "") &&
+             put_str_scalar(g_meta, "kpoint_weight_convention",
+                            "QE raw wk; includes degspin=2 for n_spin=1") &&
+             put_str_scalar(g_meta, "orbital_occupation_convention",
+                            "QE raw wg; already includes wk weighting") &&
              put_i32_scalar(g_meta, "paw_core_restoration", desc->is_paw ? 1 : 0);
     }
 
@@ -621,6 +674,7 @@ int32_t aim_qe_h5_write_periodic(const aim_qe_h5_desc *desc)
     }
 
     if (g_pass   >= 0) H5Gclose(g_pass);
+    if (g_per    >= 0) H5Gclose(g_per);
     if (g_resp   >= 0) H5Gclose(g_resp);
     if (g_traj   >= 0) H5Gclose(g_traj);
     if (g_meta   >= 0) H5Gclose(g_meta);
